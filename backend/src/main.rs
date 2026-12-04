@@ -5,6 +5,7 @@ mod companion;
 mod db;
 mod domain;
 mod error;
+mod gemini;
 mod icon_batch;
 mod icon_jobs;
 mod image_jobs;
@@ -465,10 +466,12 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         println!("Updated {count} shelf lives; household revision {revision}.");
         return Ok(());
     }
-    if args
-        .first()
-        .is_some_and(|arg| matches!(arg.as_str(), "--pair-companion" | "--check-companion"))
-    {
+    if args.first().is_some_and(|arg| {
+        matches!(
+            arg.as_str(),
+            "--pair-companion" | "--check-companion" | "--use-api"
+        )
+    }) {
         let checking = args[0] == "--check-companion";
         let households: Vec<String> = server
             .db
@@ -477,7 +480,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             .prepare("SELECT id FROM households")?
             .query_map([], |row| row.get(0))?
             .collect::<std::result::Result<_, _>>()?;
-        let household_arg = if checking {
+        let using_api = args[0] == "--use-api";
+        let household_arg = if using_api {
+            args.get(5)
+        } else if checking {
             args.get(1).filter(|id| *id != "--image")
         } else {
             args.get(3)
@@ -501,6 +507,25 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     .await
                     .map_err(|e| e.1)?;
             println!("{result}");
+            return Ok(());
+        }
+        if using_api {
+            let [_, url, model, image_model, reasoning, ..] = args.as_slice() else {
+                return Err("Usage: --use-api BASE_URL MODEL IMAGE_MODEL REASONING [HOUSEHOLD_ID], with the API key on stdin".into());
+            };
+            let mut key = String::new();
+            std::io::stdin().read_line(&mut key)?;
+            let previous = ai::use_api(
+                &server,
+                household,
+                url,
+                model,
+                image_model,
+                reasoning,
+                key.trim(),
+            )
+            .map_err(|e| e.1)?;
+            println!("{previous}");
             return Ok(());
         }
         let model = args

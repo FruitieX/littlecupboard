@@ -274,12 +274,15 @@ pub(crate) fn split(bytes: &[u8], count: usize, grid: u32) -> Result<Vec<api::St
         let mut component = vec![start];
         let mut next = 0;
         let (mut sx, mut sy) = (0u64, 0u64);
+        let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
         while next < component.len() {
             let at = component[next];
             next += 1;
             let (x, y) = (at as u32 % width, at as u32 / width);
             sx += x as u64;
             sy += y as u64;
+            (left, top) = (left.min(x), top.min(y));
+            (right, bottom) = (right.max(x), bottom.max(y));
             for ny in y.saturating_sub(1)..=(y + 1).min(height - 1) {
                 for nx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
                     let index = (ny * width + nx) as usize;
@@ -290,7 +293,11 @@ pub(crate) fn split(bytes: &[u8], count: usize, grid: u32) -> Result<Vec<api::St
                 }
             }
         }
-        if component.len() < 8 {
+        // Specks, and divider lines some models draw across the sheet. Subjects
+        // that run into each other are dropped too, which fails their cells.
+        let lines = grid > 1
+            && ((right - left) * 2 > width / grid * 3 || (bottom - top) * 2 > height / grid * 3);
+        if component.len() < 8 || lines {
             continue;
         }
         let col = ((sx * grid as u64 / component.len() as u64) / width as u64).min(grid as u64 - 1);

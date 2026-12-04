@@ -3815,6 +3815,20 @@ fn icon_sheets_keep_row_major_subjects_alpha_and_padding_and_reject_invalid_outp
             assert!(icon.pixels().filter(|p| p[3] > 200).count() > 20_000);
         }
     }
+    let mut lined = image::load_from_memory(&batch_sheet(2)).unwrap().to_rgba8();
+    for at in 0..256 {
+        lined.put_pixel(at, 128, image::Rgba([255; 4]));
+        lined.put_pixel(128, at, image::Rgba([255; 4]));
+    }
+    let mut png = std::io::Cursor::new(vec![]);
+    lined.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    for image in crate::icon_batch::split(png.get_ref(), 4, 2).unwrap() {
+        let icon = image::load_from_memory(&image.bytes).unwrap().to_rgba8();
+        assert!(
+            icon.pixels().all(|p| p[3] == 0 || p[0] < 200),
+            "Divider lines must not end up in an icon"
+        );
+    }
     let mut png = std::io::Cursor::new(vec![]);
     image::DynamicImage::new_rgb8(256, 256)
         .write_to(&mut png, image::ImageFormat::Png)
