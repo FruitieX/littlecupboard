@@ -815,17 +815,83 @@ export function ItemEditor({
     null,
   )
   const [fillError, setFillError] = useState('')
-  const [iconRequest, setIconRequest] = useState<{
-    key: number
-    subject: string
+  // An English name or an existing item the AI thinks the typed name means.
+  const [nameSuggestion, setNameSuggestion] = useState<{
+    typed: string
+    name: string
+    productId: string | null
   } | null>(null)
+  const suggestionRun = useRef(0)
+  function offerName(typed: string, details: ItemDetailsProposal) {
+    const match = details.productId
+      ? products.find((p) => p.id === details.productId)
+      : undefined
+    const suggested = match?.name ?? details.name.trim()
+    setNameSuggestion(
+      suggested && suggested.toLowerCase() !== typed.trim().toLowerCase()
+        ? { typed, name: suggested, productId: match?.id ?? null }
+        : match
+          ? { typed, name: suggested, productId: match.id }
+          : null,
+    )
+  }
+  function acceptName() {
+    if (!nameSuggestion) return
+    touched.current.add('name')
+    setName(nameSuggestion.name)
+    setMatchedId(nameSuggestion.productId)
+    if (nameSuggestion.productId)
+      setImage(state.productImages?.[nameSuggestion.productId] ?? '')
+    setNameSuggestion(null)
+  }
+  // Suggest a name for a new item shortly after typing stops. Only the
+  // group and shelf life are filled in quietly; the rest stays explicit.
+  const typedName = name.trim()
+  const canSuggest =
+    !item &&
+    session.aiEnabled &&
+    status !== 'offline' &&
+    !!typedName &&
+    !existing &&
+    !photos.length
+  useEffect(() => {
+    if (!canSuggest) return
+    const run = ++suggestionRun.current
+    const timer = setTimeout(async () => {
+      try {
+        const details = await post<ItemDetailsProposal>('/ai/item-details', {
+          name: typedName,
+          suggestName: true,
+          images: [],
+          quantity: null,
+          unit: null,
+          note: null,
+          group: touched.current.has('group') ? category : null,
+        })
+        if (run !== suggestionRun.current) return
+        offerName(typedName, details)
+        if (!details.productId) {
+          if (!touched.current.has('group')) setCategory(details.group)
+          setSuggestedShelfLife(details.shelfLifeDays ?? null)
+        }
+      } catch {
+        // Suggestions are optional; the family can add the item as typed.
+      }
+    }, 700)
+    return () => {
+      clearTimeout(timer)
+      suggestionRun.current++
+    }
+  }, [canSuggest, typedName])
   async function fillWithAi(images = photos) {
     setFilling(true)
     setFillError('')
     const known = touched.current
+    const typed = known.has('name') || !images.length ? name.trim() : ''
     try {
       const details = await post<ItemDetailsProposal>('/ai/item-details', {
-        name: known.has('name') || !images.length ? name.trim() : '',
+        name: typed,
+        suggestName: !!typed && !existing,
         images,
         quantity: known.has('quantity') ? quantity : null,
         unit: known.has('unit') ? unit : null,
@@ -836,23 +902,25 @@ export function ItemEditor({
             ? category
             : null,
       })
-      const match = details.productId
+      const found = details.productId
         ? products.find((p) => p.id === details.productId)
         : undefined
-      setMatchedId(match?.id ?? null)
-      setName(match?.name ?? details.name)
+      // A typed name stays as typed; a better one is offered instead.
+      const match = typed ? existing || undefined : found
+      if (typed) {
+        if (!existing) offerName(typed, details)
+      } else {
+        setMatchedId(match?.id ?? null)
+        setName(match?.name ?? details.name)
+      }
       if (!known.has('quantity')) setQuantity(details.quantity)
       if (!known.has('unit')) setUnit(details.unit)
       if (!known.has('note') || !note.trim()) setNote(details.note)
       if (!match && !known.has('group')) setCategory(details.group)
       setSuggestedShelfLife(match ? null : (details.shelfLifeDays ?? null))
-      // New items get an icon automatically; existing ones keep theirs.
+      // Existing items keep their picture; new ones get an icon drawn in
+      // the background once saved.
       if (match) setImage(state.productImages?.[match.id] ?? '')
-      else if (session.imageEnabled && !image)
-        setIconRequest({
-          key: Date.now(),
-          subject: `${details.name}: ${details.iconDescription}`,
-        })
     } catch (error) {
       setFillError(
         error instanceof TypeError
@@ -1024,6 +1092,17 @@ export function ItemEditor({
                 accumulate: true,
               })
             onAdded?.(product)
+            // New items get an icon drawn in the background after saving.
+            if (
+              !existing &&
+              !image &&
+              !product.oneOff &&
+              session.imageEnabled &&
+              status !== 'offline'
+            )
+              void post('/ai/item-icon', { productId: product.id }).catch(
+                () => {},
+              )
           }
           if (
             image !== (state.productImages?.[product.id] ?? '') ||
@@ -1078,6 +1157,7 @@ export function ItemEditor({
                 value={name}
                 onChange={(e) => {
                   setMatchedId(null)
+                  setNameSuggestion(null)
                   touch('name', setName)(e.target.value)
                 }}
                 placeholder={
@@ -1097,6 +1177,28 @@ export function ItemEditor({
             />
           </div>
         )}
+        {!item &&
+          nameSuggestion &&
+          nameSuggestion.typed === typedName &&
+          !existing && (
+            <div className="name-suggestion" role="status">
+              <Sparkles size={15} aria-hidden />
+              <span>
+                {nameSuggestion.productId
+                  ? 'Already in your items: '
+                  : 'Call it '}
+                <strong>{nameSuggestion.name}</strong>
+              </span>
+              <button
+                type="button"
+                className="chip-button"
+                onClick={acceptName}
+                aria-label={`Use ${nameSuggestion.name}`}
+              >
+                <Check size={14} /> Use
+              </button>
+            </div>
+          )}
         {!item && (photos.length > 0 || session.aiEnabled) && (
           <div className="item-assist">
             {photos.map((url) => (
@@ -1111,7 +1213,7 @@ export function ItemEditor({
                   busy ||
                   status === 'offline'
                 }
-                title="Suggests the amount, unit, note and group, and draws an icon. Anything you chose is kept."
+                title="Suggests the name, amount, unit, note and group. New items get an icon in the background after saving. Anything you chose is kept."
                 onClick={() => void fillWithAi()}
               >
                 {filling ? (
@@ -1277,7 +1379,6 @@ export function ItemEditor({
               onChange={setImage}
               subject={name}
               onBusyChange={setPictureBusy}
-              generateRequest={iconRequest}
               onGenerated={(url) => {
                 const id = item?.id ?? existing?.id
                 if (id)

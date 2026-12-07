@@ -213,6 +213,49 @@ pub async fn manage(
     Ok(Json(json!({"ok":true})))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IconRequest {
+    pub product_id: String,
+}
+
+/// Queues a background icon for one item the family just created, whatever
+/// the automatic setting. The item may still be on its way from the
+/// client's outbox, so the queue waits briefly for it to appear.
+pub async fn request(
+    State(server): State<Server>,
+    headers: HeaderMap,
+    Json(input): Json<IconRequest>,
+) -> Result<Json<Value>> {
+    let actor = authenticate(&server, &headers)?;
+    if input.product_id.trim().is_empty() || input.product_id.chars().count() > 80 {
+        return Err(crate::error::ApiError::bad("Choose an item."));
+    }
+    server.rate_limit(&format!("item-icon:{}", actor.household_id), 60, 3600)?;
+    let conn = server.db.lock()?;
+    if !config_for(&conn, &actor.household_id)?
+        .is_some_and(|config| config.enabled && !config.image_model.is_empty())
+    {
+        return Err(crate::error::ApiError::bad(
+            "Enable the assistant and configure an image model first.",
+        ));
+    }
+    let state = Database::snapshot(&conn, &actor.household_id)?.state;
+    if domain::products(&state, false)
+        .iter()
+        .any(|product| product.id == input.product_id && !missing_icon(product))
+    {
+        return Ok(Json(json!({"ok":true,"queued":false})));
+    }
+    enqueue(&conn, &actor.household_id, &input.product_id, "manual")?;
+    drop(conn);
+    server.notify(&actor.household_id);
+    Ok(Json(json!({"ok":true,"queued":true})))
+}
+
+/// How long a requested icon waits for its item to sync before it is skipped.
+const ARRIVAL_GRACE_SECONDS: i64 = 120;
+
 struct Job {
     household: String,
     product: Product,
@@ -222,10 +265,10 @@ struct Job {
 fn claim(server: &Server) -> Result<Vec<Job>> {
     let mut conn = server.db.lock()?;
     let tx = conn.transaction()?;
-    let candidates: Vec<(String,String,String)> = tx.prepare("SELECT household_id,product_id,source FROM item_icon_jobs WHERE status='queued' ORDER BY created_at,product_id")?.query_map([],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?.collect::<std::result::Result<_,_>>()?;
+    let candidates: Vec<(String,String,String,bool)> = tx.prepare("SELECT household_id,product_id,source,created_at>unixepoch()-?1 FROM item_icon_jobs WHERE status='queued' ORDER BY created_at,product_id")?.query_map([ARRIVAL_GRACE_SECONDS],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)))?.collect::<std::result::Result<_,_>>()?;
     let mut jobs: Vec<Job> = vec![];
     let run_id = Uuid::new_v4().to_string();
-    for (household, id, source) in candidates {
+    for (household, id, source, recent) in candidates {
         if jobs.first().is_some_and(|job| job.household != household) {
             continue;
         }
@@ -240,9 +283,15 @@ fn claim(server: &Server) -> Result<Vec<Job>> {
             continue;
         }
         let state = Database::snapshot(&tx, &household)?.state;
-        let product = domain::products(&state, false)
-            .into_iter()
-            .find(|product| product.id == id && missing_icon(product));
+        let products = domain::products(&state, false);
+        let Some(found) = products.iter().find(|product| product.id == id) else {
+            // A just-requested item may still be syncing from the client.
+            if !recent {
+                tx.execute("UPDATE item_icon_jobs SET status='skipped' WHERE household_id=?1 AND product_id=?2",params![household,id])?;
+            }
+            continue;
+        };
+        let product = missing_icon(found).then(|| found.clone());
         let Some(product) = product else {
             tx.execute("UPDATE item_icon_jobs SET status='skipped' WHERE household_id=?1 AND product_id=?2",params![household,id])?;
             continue;

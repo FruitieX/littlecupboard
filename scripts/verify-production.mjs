@@ -129,8 +129,8 @@ async function request(page, path, body, method = 'POST') {
 // Chat content is a string, or parts with the text first when photos are attached.
 const itemText = (content) =>
   typeof content === 'string' ? content : content[0].text
-async function eventually(check) {
-  const deadline = Date.now() + 30000
+async function eventually(check, timeout = 30000) {
+  const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
     if (await check()) return
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -1004,9 +1004,20 @@ try {
     const itemPhoto = Array.isArray(input.messages?.[1]?.content)
     const content = itemDetails
       ? JSON.stringify({
-          // Photos of oats match the built-in item instead of a duplicate.
-          name: itemPhoto ? 'Oats' : (itemDetails.name ?? ''),
-          productId: itemPhoto ? 'oats' : null,
+          // Photos of oats match the built-in item instead of a duplicate,
+          // as does a name typed in another language.
+          name: itemPhoto
+            ? 'Oats'
+            : itemDetails.name === 'Fixture linssit'
+              ? 'Lentils'
+              : itemDetails.name === 'Fixture margariini'
+                ? 'Fixture margarine'
+                : (itemDetails.name ?? ''),
+          productId: itemPhoto
+            ? 'oats'
+            : itemDetails.name === 'Fixture linssit'
+              ? 'lentils'
+              : null,
           group: itemDetails.groups.at(-1),
           quantity: 500,
           unit: 'g',
@@ -1805,18 +1816,56 @@ try {
       },
     })
   }
-  // New items: AI fills untouched fields, keeps chosen ones and draws an icon.
+  // A name typed in another language points at the existing item.
   await owner.goto(frontendUrl)
   await settle(owner)
+  const customBefore = (await request(owner, '/state', undefined, 'GET')).state
+    .customProducts.length
   await owner
     .getByRole('combobox', { name: 'Add a shopping item' })
-    .fill('Fixture margarine')
+    .fill('Fixture linssit')
+  await owner
+    .getByRole('combobox', { name: 'Add a shopping item' })
+    .press('Enter')
+  const translatedItem = owner.getByRole('dialog', {
+    name: 'Something for the basket',
+  })
+  await translatedItem.getByText('Already in your items:').waitFor()
+  await translatedItem
+    .getByRole('button', { name: 'Use Lentils', exact: true })
+    .click()
+  assert.equal(
+    await translatedItem.getByLabel('Item name').inputValue(),
+    'Lentils',
+  )
+  await translatedItem
+    .getByRole('button', { name: 'Add to shopping list', exact: true })
+    .click()
+  await owner
+    .getByRole('button', { name: 'Check Lentils', exact: true })
+    .waitFor()
+  assert.equal(
+    (await request(owner, '/state', undefined, 'GET')).state.customProducts
+      .length,
+    customBefore,
+    'Accepting an existing item never creates a duplicate',
+  )
+  // New items: AI suggests an English name, fills untouched fields, keeps
+  // chosen ones and draws an icon in the background after saving.
+  await owner
+    .getByRole('combobox', { name: 'Add a shopping item' })
+    .fill('Fixture margariini')
   await owner
     .getByRole('combobox', { name: 'Add a shopping item' })
     .press('Enter')
   const newItem = owner.getByRole('dialog', {
     name: 'Something for the basket',
   })
+  await newItem.getByText('Call it').waitFor()
+  await owner.screenshot({ path: 'test-results/name-suggestion-mobile.png' })
+  await newItem
+    .getByRole('button', { name: 'Use Fixture margarine', exact: true })
+    .click()
   await newItem.getByRole('button', { name: 'pack', exact: true }).click()
   await newItem.getByRole('button', { name: 'Fill in with AI' }).click()
   await eventually(
@@ -1846,17 +1895,6 @@ try {
     await newItem.locator('.editor-more select').inputValue(),
     sentDetails.groups.at(-1),
   )
-  await owner.waitForFunction(
-    () => !!document.querySelector('.image-field-preview[src^="/api/images/"]'),
-    null,
-    { timeout: 45000 },
-  )
-  assert.ok(
-    providerRequests.some((entry) =>
-      entry.prompt?.includes('Fixture margarine: A small blue box'),
-    ),
-    'The icon request uses the suggested visual description',
-  )
   await newItem
     .getByRole('button', { name: 'Add to shopping list', exact: true })
     .click()
@@ -1875,6 +1913,13 @@ try {
     ],
     10,
     'The suggested shelf life is saved with the new item',
+  )
+  await eventually(
+    async () =>
+      (await request(owner, '/state', undefined, 'GET')).state.productImages?.[
+        fixtureMargarine.id
+      ]?.startsWith('/api/images/'),
+    45000,
   )
   // "Fill in & add" closes at once; the server finishes it in the background.
   await owner

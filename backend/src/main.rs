@@ -133,6 +133,7 @@ pub fn app(server: Server) -> Router {
         .route("/api/ai/assistant", post(ai::assistant))
         .route("/api/ai/store-layout", post(ai::store_layout))
         .route("/api/ai/item-details", post(ai::item_details))
+        .route("/api/ai/item-icon", post(icon_jobs::request))
         .route("/api/ai/shelf-lives", post(ai::shelf_lives))
         .route("/api/ai/image", post(ai::generate_image))
         .route(

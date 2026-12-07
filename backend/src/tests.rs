@@ -4572,6 +4572,157 @@ async fn item_details_fill_missing_fields_and_keep_family_choices() {
     provider.abort();
 }
 
+#[tokio::test]
+async fn new_item_names_get_english_or_existing_suggestions_and_background_icons() {
+    let (server, _dir) = server();
+    let cookie = owner(&server).await;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let captured = seen.clone();
+    let answer = std::sync::Arc::new(std::sync::Mutex::new(
+        json!({"name":"Milk","productId":"milk","group":"Milk & eggs","quantity":1,"unit":"L","note":"","iconDescription":"A carton","shelfLifeDays":7}),
+    ));
+    let reply = answer.clone();
+    let fixture = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let captured = captured.clone();
+            let reply = reply.clone();
+            async move {
+                captured.lock().unwrap().push(body);
+                let content = reply.lock().unwrap().to_string();
+                Json(json!({"choices":[{"message":{"content":content}}]}))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let provider = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+    let config = json!({"enabled":true,"baseUrl":format!("http://{address}/v1"),"model":"fixture-chat","imageModel":"","imageSize":"1024x1024","responseFormat":"json","tokenParameter":"omit"});
+    let (status, body, _) = request(
+        &server,
+        Method::PUT,
+        "/api/ai/config",
+        json!({"config":config,"apiKey":null}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // A name typed in another language resolves to the existing item.
+    let (status, details, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-details",
+        json!({"name":"maito","suggestName":true}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{details}");
+    assert_eq!(details["productId"], "milk");
+    assert_eq!(details["name"], "Milk");
+    let sent = seen.lock().unwrap().last().cloned().unwrap();
+    let user = sent["messages"][1]["content"].as_str().unwrap();
+    assert!(
+        user.contains("milk: Milk"),
+        "the catalog is offered: {user}"
+    );
+    assert!(
+        sent["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("English")
+    );
+    // Otherwise the English name is suggested rather than the typed one.
+    *answer.lock().unwrap() = json!({"name":"Quokka crisps","productId":null,"group":"Milk & eggs","quantity":1,"unit":"pc","note":"","iconDescription":"A bag","shelfLifeDays":7});
+    let (_, details, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-details",
+        json!({"name":"quokkasipsit","suggestName":true}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(details["name"], "Quokka crisps");
+    assert_eq!(details["productId"], Value::Null);
+    // Without the flag the typed name is kept, as before.
+    let (_, details, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-details",
+        json!({"name":"quokkasipsit"}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(details["name"], "quokkasipsit");
+    // Background icons need an image model.
+    let (status, _, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-icon",
+        json!({"productId":"new-item"}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let mut images = config.clone();
+    images["imageModel"] = json!("gpt-image-2");
+    request(
+        &server,
+        Method::PUT,
+        "/api/ai/config",
+        json!({"config":images,"apiKey":null}),
+        Some(&cookie),
+    )
+    .await;
+    // Existing artwork is never replaced.
+    let (status, body, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-icon",
+        json!({"productId":"milk"}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["queued"], false);
+    // An item still syncing from the client waits in the queue for a while.
+    let (status, body, _) = request(
+        &server,
+        Method::POST,
+        "/api/ai/item-icon",
+        json!({"productId":"new-item"}),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["queued"], true);
+    let job_status = || -> String {
+        server
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT status FROM item_icon_jobs WHERE product_id='new-item'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    assert!(!crate::icon_jobs::run_one(&server).await.unwrap());
+    assert_eq!(job_status(), "queued");
+    server
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE item_icon_jobs SET created_at=created_at-600 WHERE product_id='new-item'",
+            [],
+        )
+        .unwrap();
+    assert!(!crate::icon_jobs::run_one(&server).await.unwrap());
+    assert_eq!(job_status(), "skipped");
+    provider.abort();
+}
+
 #[test]
 fn automatic_meal_consumption_waits_for_lunch_and_never_backfills_old_plans() {
     let mut state = model::fresh_state(true, "UTC".into());

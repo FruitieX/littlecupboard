@@ -5508,6 +5508,21 @@ svg {
   object-fit: cover;
   box-shadow: 0 0 0 1px #e1e6d6;
 }
+.name-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.name-suggestion svg {
+  color: var(--forest);
+}
+.name-suggestion strong {
+  color: var(--ink);
+}
 .item-match {
   display: inline-flex;
   align-items: center;

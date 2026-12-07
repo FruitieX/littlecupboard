@@ -749,6 +749,8 @@ async fn run_photo(server: &Server, job: &Job) -> Result<()> {
             unit: fixed_unit.clone(),
             note: fixed_note.clone(),
             group: fixed_group.clone(),
+            // A typed new item becomes an existing item or an English name.
+            suggest_name: typed && fixed_product.is_none(),
         },
     )
     .await
