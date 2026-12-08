@@ -1976,10 +1976,9 @@ async fn learned_intervals_ignore_restores_and_undone_purchases() {
         conn.execute(
             "UPDATE events SET at=?1 WHERE id=?2",
             rusqlite::params![
-                (chrono::Utc::now().date_naive() - chrono::Duration::days(days))
-                    .and_hms_opt(12, 0, 0)
-                    .unwrap()
-                    .and_utc()
+                // Relative to now rather than a fixed time of day, so the
+                // last purchase has fully run out whenever the test runs.
+                (chrono::Utc::now() - chrono::Duration::days(days) - chrono::Duration::hours(1))
                     .to_rfc3339(),
                 id
             ],
