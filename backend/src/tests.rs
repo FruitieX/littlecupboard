@@ -5526,7 +5526,7 @@ async fn failed_photo_jobs_stay_listed_until_retried_or_dismissed() {
 }
 
 #[tokio::test]
-async fn idle_shopping_trips_finish_automatically_after_an_hour() {
+async fn idle_shopping_trips_finish_automatically_after_half_an_hour() {
     let (server, _dir) = server();
     let cookie = owner(&server).await;
     operation(&server,&cookie,json!({"type":"addItem","productId":"oat-milk","quantity":1,"unit":"L","note":"","accumulate":false})).await;
@@ -5559,9 +5559,9 @@ async fn idle_shopping_trips_finish_automatically_after_an_hour() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    crate::trip_finish::run(&server, now + chrono::Duration::minutes(50)).unwrap();
+    crate::trip_finish::run(&server, now + chrono::Duration::minutes(25)).unwrap();
     assert!(state(&server).items.iter().any(|item| item.checked));
-    crate::trip_finish::run(&server, now + chrono::Duration::minutes(61)).unwrap();
+    crate::trip_finish::run(&server, now + chrono::Duration::minutes(31)).unwrap();
     let after = state(&server);
     assert!(!after.items.iter().any(|item| item.checked));
     assert!(after.items.iter().all(|item| item.id != "oat-milk"));

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 /// A shopping trip with checked items finishes on its own after this long
 /// without another check.
-pub const IDLE: Duration = Duration::hours(1);
+pub const IDLE: Duration = Duration::minutes(30);
 
 /// Finishes forgotten shopping trips as a normal, undoable household event.
 pub fn start(server: Server) {
@@ -18,7 +18,7 @@ pub fn start(server: Server) {
                 Ok(Err(error)) => tracing::error!("Automatic trip finish: {}", error.1),
                 Err(error) => tracing::error!("Automatic trip finish panicked: {error}"),
             }
-            tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
 }
