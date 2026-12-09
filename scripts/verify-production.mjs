@@ -3350,11 +3350,14 @@ try {
   )
   await owner.screenshot({ path: 'test-results/amount-suggestion-mobile.png' })
   await useSuggested.click()
-  assert.equal(
-    await appleEditor.getByLabel('Quantity', { exact: true }).inputValue(),
-    '6',
-  )
+  // The field's text draft follows the new value after the next render.
   await useSuggested.waitFor({ state: 'detached' })
+  await eventually(
+    async () =>
+      (await appleEditor
+        .getByLabel('Quantity', { exact: true })
+        .inputValue()) === '6',
+  )
   await owner.keyboard.press('Escape')
   await appleEditor.waitFor({ state: 'hidden' })
   await appleTile.click()
