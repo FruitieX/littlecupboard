@@ -15,8 +15,14 @@ import {
 import { categories, selectedStore } from '../lib/data'
 import type { AppState, Category, Product, ShoppingItem } from '../lib/data'
 import { useApp } from '../lib/state'
-import { useLearning } from '../lib/learning'
+import {
+  amountLabel,
+  listAmount,
+  useLearning,
+  useQuantities,
+} from '../lib/learning'
 import type { Habit, Restock } from '../lib/learning'
+import type { QuantitySuggestion } from '../lib/api/QuantitySuggestion'
 import { Modal, SectionTitle } from './ui'
 import { FoodIcon } from './FoodIcon'
 import { ImageField } from './ImageField'
@@ -62,9 +68,14 @@ type TripSummary = {
   items: ShoppingItem[]
 }
 
-function usualLabel(habit: Habit | undefined) {
+function usualLabel(
+  habit: Habit | undefined,
+  suggestion: QuantitySuggestion | undefined,
+) {
+  if (suggestion?.source === 'rate' && suggestion.coversDays)
+    return `${amountLabel(suggestion.quantity, suggestion.unit)} · lasts ~${Math.round(suggestion.coversDays)} days`
   if (!habit?.quantity || !habit.unit) return ''
-  return `Usually ${Number(habit.quantity.toFixed(2))} ${habit.unit}${
+  return `Usually ${amountLabel(habit.quantity, habit.unit)}${
     habit.intervalDays ? ` · every ${habit.intervalDays} days` : ''
   }`
 }
@@ -90,6 +101,7 @@ export function Shopping() {
   const { state, update, action, shoppingItems, session } = useApp()
   const { groupByCategory } = useShoppingLayout(session.user.id)
   const { insights } = useLearning()
+  const quantities = useQuantities()
   const reduced = useReducedMotion() ?? false
   const [addName, setAddName] = useState<string | null>(null)
   const [edit, setEdit] = useState<ShoppingItem | null>(null)
@@ -160,12 +172,10 @@ export function Shopping() {
     messageTimer.current = setTimeout(() => setMessage(''), 3200)
   }
   function add(product: Product, note?: string) {
-    const habit = habits.get(product.id)
     action({
       type: 'addItem',
       productId: product.id,
-      quantity: habit?.quantity || 1,
-      unit: habit?.unit || 'pc',
+      ...listAmount(quantities.get(product.id), habits.get(product.id)),
       note: note ?? '',
       accumulate: false,
     })
@@ -303,7 +313,8 @@ export function Shopping() {
             describe={(p) =>
               onList.has(p.id)
                 ? 'Already on the list'
-                : usualLabel(habits.get(p.id)) || p.category
+                : usualLabel(habits.get(p.id), quantities.get(p.id)) ||
+                  p.category
             }
             onPick={add}
             onCreate={(name) => setAddName(name)}
@@ -343,7 +354,7 @@ export function Shopping() {
                       >
                         <HoldButton
                           className="restock-chip"
-                          aria-label={`Add ${suggestion.product.name}, ${daysLeftLabel(suggestion.daysLeft)}`}
+                          aria-label={`Add ${amountLabel(suggestion.quantity || 1, suggestion.unit || 'pc')} ${suggestion.product.name}, ${daysLeftLabel(suggestion.daysLeft)}`}
                           onPress={() => addRestock(suggestion)}
                           onHold={() => setRestockDetail(suggestion)}
                         >
@@ -360,7 +371,12 @@ export function Shopping() {
                           </span>
                           <span>
                             <strong>{suggestion.product.name}</strong>
-                            <small>{daysLeftLabel(suggestion.daysLeft)}</small>
+                            <small>
+                              {daysLeftLabel(suggestion.daysLeft)}
+                              {suggestion.quantity
+                                ? ` · ${amountLabel(suggestion.quantity, suggestion.unit || 'pc')}`
+                                : ''}
+                            </small>
                           </span>
                           <Plus size={16} />
                         </HoldButton>
@@ -532,7 +548,14 @@ export function Shopping() {
                 setRestockDetail(null)
               }}
             >
-              <Plus size={18} /> Add to list
+              <Plus size={18} /> Add{' '}
+              {restockDetail.quantity
+                ? amountLabel(
+                    restockDetail.quantity,
+                    restockDetail.unit || 'pc',
+                  )
+                : ''}{' '}
+              to list
             </button>
             <button
               className="secondary-button"
@@ -785,6 +808,22 @@ export function ItemEditor({
     (matchedId && products.find((p) => p.id === matchedId)) ||
     products.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())
   const multipleAmounts = (item?.amounts?.length ?? 0) > 1
+  // How much would last until the trip after next, from the consumption rate.
+  const quantities = useQuantities()
+  const suggested = quantities.get(item?.id ?? existing?.id ?? '')
+  const suggestedId = !item && existing ? existing.id : null
+  useEffect(() => {
+    // A new entry for a known item starts at its suggested amount.
+    const next = suggestedId ? quantities.get(suggestedId) : undefined
+    if (!next) return
+    if (!touched.current.has('quantity')) setQuantity(next.quantity)
+    if (!touched.current.has('unit')) setUnit(next.unit)
+  }, [suggestedId, quantities])
+  const offerSuggested =
+    destination === 'list' &&
+    !multipleAmounts &&
+    suggested?.source === 'rate' &&
+    (suggested.quantity !== quantity || suggested.unit !== unit)
   // Only the family's own items can be one-offs; built-in ones stay.
   const customItem = item && state.customProducts.find((p) => p.id === item.id)
   const canOneOff = destination === 'list' && (item ? !!customItem : !existing)
@@ -1290,6 +1329,21 @@ export function ItemEditor({
             maxLength={20}
           />
         </div>
+        {offerSuggested && (
+          <div className="amount-suggestion">
+            <p>{suggested.reason}</p>
+            <button
+              type="button"
+              className="chip-button"
+              onClick={() => {
+                touch('quantity', setQuantity)(suggested.quantity)
+                touch('unit', setUnit)(suggested.unit)
+              }}
+            >
+              Use {amountLabel(suggested.quantity, suggested.unit)}
+            </button>
+          </div>
+        )}
         <div className="unit-chips" role="group" aria-label="Common units">
           {quickUnits.map((option) => (
             <button

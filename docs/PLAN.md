@@ -476,3 +476,12 @@ local generated meal images. Existing candidate records receive only additive
 variant/batch metadata and the optional fish-sticks sauce. No candidate is
 scheduled automatically. See `scripts/recipe-import/README.md` for import and
 image details.
+
+### Suggested amounts from consumption rates — 2026-12-09
+
+The user asked the app to remember quantities and suggest them from consumption rates.
+
+- The remembered usual purchase is now the most common amount among the latest six purchases, the newest one winning a tie, so a changed habit (a bigger pack, a second bottle) takes over after a few trips instead of being outvoted by old history.
+- `/api/insights` returns `quantities` (`QuantitySuggestion`). With a saved or learned rate in the usual purchase's unit, the amount lasts from today until the trip after the one it is bought on (today counts when it is a regular shopping weekday; a week without a rhythm), minus the projected stock, in whole usual purchases (a fifth of one may fall short) and at most what the shelf life lets the household use. Without a usual purchase it rounds to 50 g/100 ml/1 steps. Units that cannot be compared (bottles against litres) and items without a rate fall back to the usual purchase. When the projection already covers the period, one period's use is suggested, since adding an item means the family thinks it is needed.
+- Adding from the search box, Running low (chip, label and detail button) and the Cupboard's Add to list use the suggestion, and Running low explains it. The item editor starts a known new item at its suggestion and, when the amount differs from a rate-based one, shows the reason with **Use …**. Meal-plan quantities and projections themselves are unchanged.
+- Validation: unit tests for sizing, shelf-life caps, unit mismatch and remembered habits; the configured-rate integration test checks restock and `quantities`; the production browser suite checks the Running low amount and the editor hint.

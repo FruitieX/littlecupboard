@@ -3329,6 +3329,19 @@ async fn configured_consumption_is_guarded_validated_and_controls_restock_withou
             .unwrap()
             .contains("Your rate")
     );
+    // Without a shopping rhythm a purchase covers a week: 3.5 L at the saved
+    // rate, nothing left at home, in whole 2 L purchases.
+    assert_eq!(insights["restock"][0]["quantity"], 4.0);
+    assert_eq!(insights["restock"][0]["unit"], "L");
+    assert_eq!(insights["quantities"][0]["productId"], "oat-milk");
+    assert_eq!(insights["quantities"][0]["source"], "rate");
+    assert_eq!(insights["quantities"][0]["quantity"], 4.0);
+    assert!(
+        insights["restock"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("4 L lasts about 8 days")
+    );
     let snapshot = request(
         &server,
         Method::GET,
@@ -3354,6 +3367,9 @@ async fn configured_consumption_is_guarded_validated_and_controls_restock_withou
     .1;
     assert_eq!(insights["habits"][0]["consumptionSource"], "learning");
     assert_eq!(insights["restock"], json!([]));
+    // Without a rate the usual purchase is remembered.
+    assert_eq!(insights["quantities"][0]["source"], "usual");
+    assert_eq!(insights["quantities"][0]["quantity"], 2.0);
 }
 
 #[tokio::test]

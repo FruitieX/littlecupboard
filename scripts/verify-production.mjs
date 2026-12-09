@@ -3326,7 +3326,8 @@ try {
   await settle(owner)
   const lowApples = owner
     .locator('.running-low')
-    .getByRole('button', { name: /^Add (Eating )?apples, /, exact: false })
+    .getByRole('button', { name: /^Add 6 pc (Eating )?apples, /, exact: false })
+  // Today is the usual shopping weekday, so a week's use is suggested.
   await lowApples.waitFor()
   await lowApples.click()
   const appleTile = owner.locator('.item-tile .tile-check').filter({
@@ -3334,6 +3335,28 @@ try {
   })
   await appleTile.waitFor()
   assert.match(await appleTile.innerText(), /6 pc/)
+  // A changed amount offers the rate-based one back in the editor.
+  await hold(owner, appleTile)
+  const appleEditor = owner.getByRole('dialog', { name: /apples/i })
+  await appleEditor.getByLabel('Quantity', { exact: true }).fill('2')
+  const useSuggested = appleEditor.getByRole('button', {
+    name: 'Use 6 pc',
+    exact: true,
+  })
+  await useSuggested.waitFor()
+  assert.match(
+    await appleEditor.locator('.amount-suggestion').innerText(),
+    /6 pc lasts about 7 days at about 6 pc every 7 days/,
+  )
+  await owner.screenshot({ path: 'test-results/amount-suggestion-mobile.png' })
+  await useSuggested.click()
+  assert.equal(
+    await appleEditor.getByLabel('Quantity', { exact: true }).inputValue(),
+    '6',
+  )
+  await useSuggested.waitFor({ state: 'detached' })
+  await owner.keyboard.press('Escape')
+  await appleEditor.waitFor({ state: 'hidden' })
   await appleTile.click()
   // Descriptions: a new item keeps its note as the default, and an edited
   // note becomes the new default only when asked.

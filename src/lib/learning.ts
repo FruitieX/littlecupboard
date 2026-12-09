@@ -21,6 +21,7 @@ import type { ConsumptionRate } from './api/ConsumptionRate'
 import type { HistoryEvent } from './api/HistoryEvent'
 import type { HouseholdStats } from './api/HouseholdStats'
 import type { StockEstimate } from './api/StockEstimate'
+import type { QuantitySuggestion } from './api/QuantitySuggestion'
 export type Restock = {
   product: Product
   quantity: number
@@ -48,6 +49,8 @@ export type Habit = {
 export type Insights = {
   restock: Restock[]
   stock: StockEstimate[]
+  /** How much to put on the list, sized from consumption rates. */
+  quantities: QuantitySuggestion[]
   nextShoppingDay: string | null
   habits: Habit[]
   shoppingDays: Record<string, number>
@@ -57,6 +60,7 @@ export type Insights = {
 const emptyInsights: Insights = {
   restock: [],
   stock: [],
+  quantities: [],
   nextShoppingDay: null,
   habits: [],
   shoppingDays: {},
@@ -147,6 +151,27 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 }
 export function useLearning() {
   return useContext(LearningContext)
+}
+/** Suggested list amounts by product id. */
+export function useQuantities() {
+  const { insights } = useLearning()
+  return useMemo(
+    () => new Map(insights.quantities.map((s) => [s.productId, s])),
+    [insights.quantities],
+  )
+}
+/** The list amount for a product: sized from its rate, else the usual one. */
+export function listAmount(
+  suggestion: QuantitySuggestion | undefined,
+  habit?: Pick<Habit, 'quantity' | 'unit'>,
+) {
+  return {
+    quantity: suggestion?.quantity || habit?.quantity || 1,
+    unit: suggestion?.unit || habit?.unit || 'pc',
+  }
+}
+export function amountLabel(quantity: number, unit: string) {
+  return `${Number(quantity.toFixed(2))} ${unit}`
 }
 export function useHistory(enabled = true) {
   const { data, error, loaded } = useQuietFetch<HistoryEvent[]>(

@@ -558,6 +558,25 @@ pub fn fresh_state(samples: bool, time_zone: String) -> HouseholdState {
     }
 }
 
+/// How much to put on the list for an item. With a consumption rate in the
+/// unit of the usual purchase, it covers use until the shopping trip after
+/// the next one, minus what is projected at home, in whole usual purchases
+/// and never more than a shelf life allows. Otherwise it is the amount
+/// usually bought recently.
+#[derive(Clone, Debug, Serialize, TS, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/lib/api/")]
+pub struct QuantitySuggestion {
+    pub product_id: String,
+    pub quantity: f64,
+    pub unit: String,
+    /// `rate` when sized from the consumption rate, otherwise `usual`.
+    pub source: String,
+    /// Days the suggestion plus the projected stock lasts at the rate.
+    pub covers_days: Option<f64>,
+    pub reason: String,
+}
+
 /// Best-effort projection of what remains at home. `amounts` subtracts the
 /// effective consumption rate since the last observation; `recorded` is the
 /// stored pantry amount. Nothing here changes meal coverage.

@@ -20,7 +20,13 @@ import {
 import { QuantityStepper } from './NumberInput'
 import { deleteProduct, getProducts } from '../lib/catalog'
 import { useApp } from '../lib/state'
-import { useHistory, useLearning, useStats } from '../lib/learning'
+import {
+  listAmount,
+  useHistory,
+  useLearning,
+  useQuantities,
+  useStats,
+} from '../lib/learning'
 import type { Habit } from '../lib/learning'
 import { pantryTotal } from '../lib/meal-shopping'
 import type { Amount, Product } from '../lib/data'
@@ -194,6 +200,7 @@ function StockView() {
     () => new Map(insights.habits.map((habit) => [habit.productId, habit])),
     [insights.habits],
   )
+  const quantities = useQuantities()
   const estimates = useMemo(
     () => new Map(insights.stock.map((entry) => [entry.productId, entry])),
     [insights.stock],
@@ -419,12 +426,10 @@ function StockView() {
                       setOpen(null)
                     }}
                     onAddToList={() => {
-                      const habit = habits.get(id)
                       action({
                         type: 'addItem',
                         productId: id,
-                        quantity: habit?.quantity || 1,
-                        unit: habit?.unit || 'pc',
+                        ...listAmount(quantities.get(id), habits.get(id)),
                         note: '',
                         accumulate: false,
                       })
