@@ -1,9 +1,11 @@
-# LittleCupboard project context
+# LittleCupboard agent notes
 
-Read `docs/PLAN.md` before continuing implementation. It preserves the user’s requirements, accepted naming decision, architecture, scope, and remaining work. Update its progress section when a milestone finishes or a meaningful decision changes.
-
-Use the locked Nix environment for project commands: `nix develop --command ...`. Verify the relevant tools inside it before building. Commit and push task changes after the relevant checks, as authorized by the owner's global agent instructions. Keep unrelated work untouched.
-
-The application now uses durable household-scoped SQLite state, authenticated accounts, idempotent operations, SSE and a persisted offline outbox. Production is a TanStack Start SPA shell served by Axum in one unprivileged container. Preserve private server-side AI secrets and image access. Maintain server/client quantity semantics together, generated Rust API types and realistic two-device production browser checks. The homelab deployment templates are under deploy/kubernetes; modifying this repo does not authorize deploying the user's live Flux cluster. Read docs/DEPLOYMENT.md for packaging, recovery and backups.
-
-Keep shopping easy to use one-handed on mobile: pressing a tile checks it, holding it opens the edit dialog, and checked items remain recoverable and editable below the list. Support right-click and Shift+F10 for editing on desktop. Keep the main screen quiet; use a searchable store autocomplete, and automatically derive missing ingredients from upcoming meal plans with a small source marker. The Cupboard tab projects stock by replaying purchases against consumption rates and optional shelf lives; projections are read-only and must never change meal coverage or stored pantry amounts. Keep check animations on transform/opacity/clip-path and avoid work on the main thread during them. Preserve reduced-motion support and accessible labels. Take real browser screenshots when changing the visual direction.
+- [docs/DESIGN.md](docs/DESIGN.md) holds the requirements and design decisions; read it before changing behaviour, and edit it in place when a decision changes. Don't add progress logs, test counts or deployment records anywhere in the repo: git history records what changed.
+- Run everything in the locked Nix environment (`nix develop --command ...`) and verify tools inside it before building. The checks CI runs are listed in the README.
+- Architecture: household-scoped SQLite state, authenticated accounts, idempotent operations, SSE and a persisted offline outbox. Production is a TanStack Start SPA shell served by Axum in one unprivileged container. API types are generated from Rust with ts-rs; keep server and client quantity semantics in step.
+- Keep AI provider secrets and images private to the server.
+- Test shared-state changes with the two-device production browser suite (`npm run test:production`). Take real browser screenshots when changing the visual direction.
+- `deploy/kubernetes` is a generic example. The live deployment is managed in FruitieX/homelab; changing this repo does not authorize deploying it.
+- Shopping UX: pressing a tile checks it, holding it (or right-click / Shift+F10) opens the edit dialog, and checked items stay recoverable and editable below the list. Keep the main screen quiet; missing ingredients for upcoming meals appear automatically with a small source marker.
+- The Cupboard tab projects stock from purchases, consumption rates and shelf lives. Projections are read-only and must never change meal coverage or stored pantry amounts.
+- Animate checks with transform/opacity/clip-path only, keep the main thread free during them, and preserve reduced-motion support and accessible labels.

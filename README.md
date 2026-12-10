@@ -81,7 +81,7 @@ nix develop --command npm run test:production
 
 `test:production` drives the production build in headless Chromium with two signed-in users and temporary databases: shared shopping, offline use, recipe and pantry editing, and AI flows against a fake provider. `npm run test:oidc` and `npm run test:container` cover passkey sign-in and the built image.
 
-[docs/PLAN.md](docs/PLAN.md) has the original requirements and design decisions.
+[docs/DESIGN.md](docs/DESIGN.md) has the requirements and design decisions.
 
 ## Credits
 

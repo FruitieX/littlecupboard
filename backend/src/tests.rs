@@ -134,15 +134,11 @@ fn rebrand_updates_only_legacy_default_prompts() {
 }
 
 #[tokio::test]
-async fn legacy_origin_and_header_can_sync_but_other_origins_are_rejected() {
-    let (mut server, _dir) = server();
-    Arc::get_mut(&mut server.config)
-        .unwrap()
-        .legacy_origins
-        .push("https://forkbasket.fruitiex.org".into());
+async fn legacy_header_can_sync_but_other_origins_are_rejected() {
+    let (server, _dir) = server();
     let cookie = owner(&server).await;
     for (origin, expected) in [
-        ("https://forkbasket.fruitiex.org", StatusCode::OK),
+        ("http://localhost:3100", StatusCode::OK),
         ("https://other.example", StatusCode::FORBIDDEN),
     ] {
         let request = Request::builder().method(Method::POST).uri("/api/operations")
@@ -1331,7 +1327,6 @@ fn server_with(oidc: Option<oidc::Oidc>) -> (Server, tempfile::TempDir) {
     let directory = tempfile::tempdir().expect("temporary data directory");
     let config = Arc::new(Config {
         origin: "http://localhost:3100".into(),
-        legacy_origins: vec![],
         secure_cookie: false,
         setup_token: "test-bootstrap-secret".into(),
         data_dir: directory.path().into(),

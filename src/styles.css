@@ -245,21 +245,6 @@ svg {
   font-weight: 600;
   letter-spacing: -0.8px;
 }
-.address-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  border-radius: 14px;
-  background: var(--sage);
-  font-size: 13px;
-}
-.address-notice a {
-  font-weight: 650;
-  text-decoration: underline;
-}
 .household {
   display: flex;
   gap: 11px;

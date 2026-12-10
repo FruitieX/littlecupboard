@@ -37,7 +37,6 @@ use tokio::sync::broadcast;
 
 pub struct Config {
     pub origin: String,
-    pub legacy_origins: Vec<String>,
     pub secure_cookie: bool,
     pub setup_token: String,
     pub data_dir: PathBuf,
@@ -256,14 +255,10 @@ async fn protect(
             ));
         }
         if request.headers().get("origin").is_some_and(|value| {
-            value.to_str().ok().is_none_or(|origin| {
-                origin != server.config.origin
-                    && !server
-                        .config
-                        .legacy_origins
-                        .iter()
-                        .any(|allowed| allowed == origin)
-            })
+            value
+                .to_str()
+                .ok()
+                .is_none_or(|origin| origin != server.config.origin)
         }) {
             return Err(ApiError(
                 StatusCode::FORBIDDEN,
@@ -389,13 +384,6 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             .map_err(|_| "LITTLECUPBOARD_SECRET_KEY must be hexadecimal")?;
     }
     let config = Arc::new(Config {
-        legacy_origins: app_env("LITTLECUPBOARD_LEGACY_ORIGINS")
-            .unwrap_or_default()
-            .split(',')
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| value.trim_end_matches('/').to_string())
-            .collect(),
         oidc: oidc::Oidc::from_env(&origin),
         origin,
         secure_cookie,

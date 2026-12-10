@@ -14,7 +14,7 @@ spec:
       namespace: envoy-gateway-system
       sectionName: https
   hostnames:
-    - littlecupboard.fruitiex.org
+    - cupboard.example.com
   rules:
     - matches:
         - path:

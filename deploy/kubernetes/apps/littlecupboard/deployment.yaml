@@ -32,7 +32,7 @@ spec:
                 name: littlecupboard-server-env
           env:
             - name: LITTLECUPBOARD_ORIGIN
-              value: https://littlecupboard.fruitiex.org
+              value: https://cupboard.example.com
             - name: RUST_LOG
               value: littlecupboard_api=info
           ports:
