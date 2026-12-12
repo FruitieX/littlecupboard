@@ -3268,9 +3268,13 @@ try {
       id: crypto.randomUUID(),
       operation: { type: 'checkItem', id: 'apples', checked: true },
     })
-    // Noon UTC keeps weekly local dates stable across daylight-saving changes.
-    const purchasedAt = new Date(Date.now() - days * 86400000)
+    // Noon UTC keeps weekly local dates stable across daylight-saving changes,
+    // but before noon that is less than `days` ago and some apples would be
+    // left: then take exactly `days` ago (still the same date).
+    const exactly = Date.now() - days * 86400000
+    const purchasedAt = new Date(exactly)
     purchasedAt.setUTCHours(12, 0, 0, 0)
+    if (purchasedAt.getTime() > exactly) purchasedAt.setTime(exactly)
     dated.push([purchasedAt.toISOString(), bought.eventId])
   }
   // Only this disposable test database is changed; production history is untouched.
