@@ -36,6 +36,9 @@ import { ImageField } from './ImageField'
 import { Markdown } from './Markdown'
 import { discovery } from '../lib/learning'
 import {
+  occasions,
+  forOccasion,
+  type Occasion,
   availableRecipeTags,
   hasRecipeTag,
   normalizeTags,
@@ -63,8 +66,9 @@ export function Recipes() {
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Recipe | null>(null)
   const newIdea = discovery(allRecipes, state)
-  const featured = sortRecipes(allRecipes, state, 'recommended')[0]
+  const [occasion, setOccasion] = useState<Occasion | null>(null)
   const tags = availableRecipeTags(allRecipes)
+  const tilePhotos = new Set<string>()
   useEffect(() => {
     if (
       filter.kind === 'tag' &&
@@ -75,6 +79,7 @@ export function Recipes() {
   const visible = sortRecipes(
     allRecipes.filter(
       (r) =>
+        (!occasion || forOccasion(r, occasion)) &&
         matchesSearch(recipeSearchFields(state, r), query) &&
         (filter.kind === 'all' ||
           (filter.kind === 'favorites' &&
@@ -103,55 +108,36 @@ export function Recipes() {
           <span>Add recipe</span>
         </button>
       </div>
-      {featured && (
-        <div className="recipe-banner">
-          <div>
-            <span className="banner-overline">FROM OUR KITCHEN</span>
-            <h2>{featured.name}</h2>
-            <Markdown compact>{featured.subtitle}</Markdown>
-            <button onClick={() => setSelected(featured)}>
-              Take a look <ArrowUpRight size={18} />
-            </button>
-          </div>
-          <img src={featured.image} alt={featured.name} />
-          <span className="banner-flower">✳</span>
-        </div>
-      )}
-      {newIdea && (
-        <section className="discovery-card">
-          <span className="eyebrow">SUGGESTED RECIPE</span>
-          <h3>{newIdea.name}</h3>
-          <Markdown compact>{newIdea.subtitle}</Markdown>
-          <div className="recipe-manage">
+      <div className="occasion-grid" role="group" aria-label="Meal type">
+        {occasions.map((label) => {
+          const matches = allRecipes.filter((r) => forOccasion(r, label))
+          if (!matches.length) return null
+          const photo =
+            matches.find(
+              (r) =>
+                r.image && !tilePhotos.has(r.image) && hasRecipeTag(r, label),
+            ) ??
+            matches.find((r) => r.image && !tilePhotos.has(r.image)) ??
+            matches.find((r) => r.image)
+          if (photo) tilePhotos.add(photo.image)
+          return (
             <button
-              className="secondary-button"
-              onClick={() => {
-                setEditing(newIdea)
-              }}
+              key={label}
+              aria-pressed={occasion === label}
+              onClick={() => setOccasion(occasion === label ? null : label)}
             >
-              Review & save recipe
+              {photo && <img src={photo.image} alt="" />}
+              <span>
+                {label}
+                <small>
+                  {matches.length} {matches.length === 1 ? 'recipe' : 'recipes'}
+                </small>
+              </span>
+              {occasion === label && <Check size={19} />}
             </button>
-            <button
-              className="text-button"
-              onClick={() =>
-                update((s) => ({
-                  ...s,
-                  suggestionFeedback: {
-                    ...s.suggestionFeedback,
-                    [newIdea.id]: {
-                      status: 'dismissed',
-                      at: new Date().toISOString(),
-                      until: null,
-                    },
-                  },
-                }))
-              }
-            >
-              Dismiss
-            </button>
-          </div>
-        </section>
-      )}
+          )
+        })}
+      </div>
       <div className="recipe-tools">
         <label className="recipe-search">
           <Search size={19} />
@@ -164,7 +150,7 @@ export function Recipes() {
         </label>
         <span className="recipe-total">
           <BookOpen size={15} />
-          {allRecipes.length} recipes, plenty of possibilities
+          {visible.length} of {allRecipes.length} recipes
         </span>
       </div>
       <div className="filter-chips" aria-label="Filter recipes">
@@ -178,9 +164,19 @@ export function Recipes() {
         ).map(({ kind, label }) => (
           <button
             key={label}
-            aria-pressed={filter.kind === kind}
-            className={filter.kind === kind ? 'selected' : ''}
-            onClick={() => setFilter({ kind })}
+            aria-pressed={filter.kind === kind && (kind !== 'all' || !occasion)}
+            className={
+              filter.kind === kind && (kind !== 'all' || !occasion)
+                ? 'selected'
+                : ''
+            }
+            onClick={() => {
+              setFilter({ kind })
+              if (kind === 'all') {
+                setOccasion(null)
+                setQuery('')
+              }
+            }}
           >
             {label === 'Favorites' && <Heart size={14} />}
             {label}
@@ -320,6 +316,41 @@ export function Recipes() {
           title="Nothing simmering here yet"
           text="Try another search or add a recipe your family loves."
         />
+      )}
+      {!occasion && !query && filter.kind === 'all' && newIdea && (
+        <section className="discovery-card">
+          <span className="eyebrow">SUGGESTED RECIPE</span>
+          <h3>{newIdea.name}</h3>
+          <Markdown compact>{newIdea.subtitle}</Markdown>
+          <div className="recipe-manage">
+            <button
+              className="secondary-button"
+              onClick={() => {
+                setEditing(newIdea)
+              }}
+            >
+              Review & save recipe
+            </button>
+            <button
+              className="text-button"
+              onClick={() =>
+                update((s) => ({
+                  ...s,
+                  suggestionFeedback: {
+                    ...s.suggestionFeedback,
+                    [newIdea.id]: {
+                      status: 'dismissed',
+                      at: new Date().toISOString(),
+                      until: null,
+                    },
+                  },
+                }))
+              }
+            >
+              Dismiss
+            </button>
+          </div>
+        </section>
       )}
       {selected && (
         <RecipeDetail

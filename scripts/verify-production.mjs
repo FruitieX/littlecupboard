@@ -367,6 +367,14 @@ try {
     name: 'Check Pasta',
     exact: true,
   })
+  await partner.waitForFunction(async () =>
+    Object.values(
+      (await (await fetch('/api/state')).json()).state.draftMeals,
+    ).some((m) => m.options.recipeId === 'green-pasta'),
+  )
+  assert.equal(await pasta.count(), 0)
+  await owner.getByRole('button', { name: 'Review groceries' }).click()
+  await owner.getByRole('button', { name: 'Update shopping list' }).click()
   await pasta.waitFor()
   assert.match(await pasta.innerText(), /400 g[\s\S]*Meal plan/)
   await partner.reload()
@@ -380,7 +388,7 @@ try {
   await settle(partner)
   assert.equal(await pasta.count(), 0)
   console.log(
-    'Automatic planned ingredients and durable purchase coverage passed.',
+    'Reviewed planned ingredients and durable purchase coverage passed.',
   )
   await partnerContext.setOffline(true)
   await partner
@@ -851,6 +859,8 @@ try {
     '6',
     'Autosaved fields restore the last valid amount on blur',
   )
+  await owner.getByRole('button', { name: 'Review groceries' }).click()
+  await owner.getByRole('button', { name: 'Update shopping list' }).click()
   await partner.goto(frontendUrl)
   await settle(partner)
   await partner
@@ -3696,7 +3706,10 @@ try {
     .click()
   // Planned choices survive a different device and change automatic groceries.
   const plannedState = (await request(owner, '/state', undefined, 'GET')).state
-  const nextLunch = new Date()
+  const todayKey = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: plannedState.preferences.timeZone,
+  }).format(new Date())
+  const nextLunch = new Date(todayKey + 'T12:00Z')
   nextLunch.setUTCDate(nextLunch.getUTCDate() + 1)
   const optionDay = nextLunch.toISOString().slice(0, 10)
   await request(owner, '/operations', {
@@ -3734,6 +3747,10 @@ try {
   })
   await partner.goto(frontendUrl + '/week')
   await settle(partner)
+  if (nextLunch.getUTCDay() === 1)
+    await partner
+      .getByRole('button', { name: 'Next week', exact: true })
+      .click()
   const optionCard = partner.locator('.day-card').filter({
     has: partner.getByRole('button', {
       name: new RegExp(`lunch: ${optionsRecipe.name}$`),
@@ -3755,6 +3772,10 @@ try {
   await optionCard
     .getByRole('combobox', { name: 'Test side', exact: true })
     .selectOption('potato')
+  await partner.getByRole('button', { name: 'Review groceries' }).click()
+  await partner
+    .getByRole('button', { name: /Update shopping list|Approve week/ })
+    .click()
   await partner.waitForFunction(async (day) => {
     const r = await fetch('/api/state')
     const { state } = await r.json()

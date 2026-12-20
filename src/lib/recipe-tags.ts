@@ -26,3 +26,26 @@ export function hasRecipeTag(recipe: Recipe, tag: string) {
     (value) => value.toLowerCase() === tag.toLowerCase(),
   )
 }
+
+export const occasions = [
+  'Breakfast',
+  'Lunch',
+  'Dinner',
+  'Snack',
+  'Dessert',
+] as const
+export type Occasion = (typeof occasions)[number]
+export function forOccasion(recipe: Recipe, occasion: Occasion) {
+  const tags = recipeTags(recipe).map((t) => t.toLowerCase().replace(/s$/, ''))
+  if (tags.includes(occasion.toLowerCase())) return true
+  if (
+    tags.some((t) =>
+      ['breakfast', 'snack', 'dessert', 'sweet', 'baking'].includes(t),
+    )
+  )
+    return false
+  if (recipe.mealPlanEligible === false) return false
+  return occasion === 'Lunch'
+    ? recipe.minutes <= 30
+    : occasion === 'Dinner' && !tags.includes('lunch')
+}

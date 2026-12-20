@@ -302,7 +302,18 @@ impl Default for Preferences {
 #[derive(Clone, Debug, Deserialize, Serialize, TS, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export, export_to = "../../src/lib/api/")]
+pub struct DraftMeal {
+    pub options: MealOptions,
+    pub servings: f64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, TS, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../src/lib/api/")]
 pub struct HouseholdState {
+    /// An empty recipe ID stages removal of an approved meal.
+    #[serde(default)]
+    pub draft_meals: BTreeMap<String, DraftMeal>,
     pub items: Vec<ShoppingItem>,
     pub stores: Vec<Store>,
     pub store_id: String,
@@ -525,6 +536,7 @@ pub fn fresh_state(samples: bool, time_zone: String) -> HouseholdState {
         }],
         store_id: "our-store".into(),
         plan: BTreeMap::new(),
+        draft_meals: BTreeMap::new(),
         plan_options: BTreeMap::new(),
         recipe_usage: BTreeMap::new(),
         purchases: BTreeMap::new(),

@@ -18,7 +18,7 @@ _Screenshots use a throwaway household with sample recipes._
 
 The shopping list is a grid of big tiles. Tap a tile when it's in the basket, hold it (or right-click on desktop) to change the amount or add a note. Checked items move below the list until the trip is over, in case you tapped the wrong one. Pick the shop you're in and the list follows that shop's aisle order.
 
-Plan lunches for the week from your recipes, and whatever the plan needs that isn't already at home shows up on the list with a small "Meal plan" marker. Recipes have photos, tags, favourites and serving scaling.
+Draft lunches together, preview grocery changes and approve a week. Whatever the approved plan needs that isn't already at home shows up on the list with a small "Meal plan" marker. Recipes have photos, tags, favourites and serving scaling.
 
 The Cupboard tab keeps a rough idea of what's at home. You can set how fast you go through something (say 4 L of milk a week) or let it learn from what you buy, and it suggests when to restock. Estimates are always labelled as estimates and never overwrite amounts you've entered yourself.
 

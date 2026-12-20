@@ -6084,8 +6084,111 @@ html {
   padding: 4px 7px;
 }
 .planned-options {
+  grid-column: 1 / -1;
   margin: 0 16px;
 }
 .planned-options .recipe-options > label {
   min-width: 0;
+}
+
+.occasion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+  margin: 4px 0 20px;
+}
+.occasion-grid button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  text-align: left;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 136px;
+  padding: 16px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #345743;
+  color: white;
+  font:
+    700 23px/1.1 Georgia,
+    serif;
+}
+.occasion-grid img,
+.occasion-grid button::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.occasion-grid button::before {
+  content: '';
+  background: linear-gradient(0deg, #10291cf2, #10291c96 42%, transparent 100%);
+  z-index: -1;
+}
+.occasion-grid button[aria-pressed='true'] {
+  outline: 3px solid #34734a;
+  outline-offset: 2px;
+}
+.occasion-grid small {
+  display: block;
+  font: 600 12px/1.5 system-ui;
+  margin-top: 3px;
+}
+.draft-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #e8f0df;
+  color: #254631;
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin: 12px 0 18px;
+}
+.draft-bar p,
+.grocery-preview small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.grocery-preview {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.grocery-preview > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #e6e8df;
+  padding-top: 8px;
+}
+.grocery-preview b {
+  text-align: right;
+  color: #326344;
+}
+.grocery-preview small {
+  color: #586553;
+}
+@media (max-width: 740px) {
+  .occasion-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .occasion-grid button {
+    min-height: 96px;
+    font-size: 21px;
+    padding: 12px;
+  }
+  .occasion-grid button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .draft-bar .primary-button {
+    width: 100%;
+  }
 }

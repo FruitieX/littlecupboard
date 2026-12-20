@@ -20,6 +20,7 @@ const lists = [
 ] as const
 const maps = [
   'plan',
+  'draftMeals',
   'planOptions',
   'recipeUsage',
   'planCoverage',

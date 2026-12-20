@@ -142,15 +142,16 @@ pub async fn mutate(
                 );
                 snapshot.state.recipe_book.extend(selected_recipes);
                 for meal in selected_meals {
-                    snapshot
-                        .state
-                        .plan
-                        .insert(meal.day.clone(), meal.recipe_id.clone());
-                    snapshot
-                        .state
-                        .servings
-                        .insert(meal.day.clone(), meal.servings);
-                    snapshot.state.meal_feedback.remove(&meal.day);
+                    snapshot.state.draft_meals.insert(
+                        meal.day.clone(),
+                        crate::model::DraftMeal {
+                            options: crate::model::MealOptions {
+                                recipe_id: meal.recipe_id.clone(),
+                                ..Default::default()
+                            },
+                            servings: meal.servings,
+                        },
+                    );
                 }
                 let today = domain::today(&snapshot.state);
                 domain::apply(

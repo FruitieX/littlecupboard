@@ -119,6 +119,7 @@ export type AppState = {
   stores: Store[]
   storeId: string
   plan: Plan
+  draftMeals?: Record<string, import('./api/DraftMeal').DraftMeal>
   planOptions?: Record<string, import('./api/MealOptions').MealOptions>
   recipeUsage?: Record<string, import('./api/RecipeUsage').RecipeUsage>
   purchases: Record<string, string>

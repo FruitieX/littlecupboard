@@ -1,3 +1,10 @@
+import {
+  applyWeek,
+  discardWeek,
+  groceryChanges,
+  linkedWeek,
+  stageMeal,
+} from '../lib/week-draft'
 import { RecipeOptions } from './RecipeOptions'
 import { selectedChoices, isLeftover } from '../lib/recipe-options'
 import { balancedWeek, rankForDay } from '../lib/recipe-ranking'
@@ -20,11 +27,18 @@ import { EmptyState, Modal } from './ui'
 import { FoodIcon } from './FoodIcon'
 
 export function Week() {
-  const { state, update, action, allRecipes } = useApp()
+  const { state: saved, update, action, allRecipes } = useApp()
   const planningRecipes = allRecipes.filter(
     (recipe) => recipe.mealPlanEligible !== false,
   )
-  const [offset, setOffset] = useState(0)
+  const now = householdDate(saved.preferences?.timeZone)
+  const [link, setLink] = useState(() =>
+    typeof window === 'undefined' ? '' : window.location.hash,
+  )
+  const [offset, setOffset] = useState(() =>
+    link.startsWith('#meals=' + dateKey(mondayOfWeek(now, 1)) + ',') ? 1 : 0,
+  )
+  const [review, setReview] = useState(false)
   const [pickDay, setPickDay] = useState<Date | null>(null)
   const [suggestOpen, setSuggestOpen] = useState(false)
   const [rotation, setRotation] = useState(0)
@@ -32,13 +46,35 @@ export function Week() {
   const [consume, setConsume] = useState(true)
   const [rating, setRating] = useState(4)
   const [message, setMessage] = useState('')
-  const now = householdDate(state.preferences?.timeZone)
   const monday = mondayOfWeek(now, offset)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday)
     d.setDate(d.getDate() + i)
     return d
   })
+  const keys = days.map(dateKey)
+  const pending = keys.filter((day) => saved.draftMeals?.[day])
+  const state = applyWeek(saved, keys)
+  const linked = linkedWeek(link, keys, planningRecipes, saved, dateKey(now))
+  const changes = review ? groceryChanges(saved, state) : []
+  const portions = state.preferences?.servings ?? 4
+  function editDay(
+    day: string,
+    recipeId: string,
+    servings = portions,
+    choices: Record<string, string> = {},
+  ) {
+    update(
+      (s) => stageMeal(s, day, { options: { recipeId, choices }, servings }),
+      'Edit draft lunch',
+    )
+  }
+  const previousKey = pickDay
+    ? keys[keys.indexOf(dateKey(pickDay)) - 1]
+    : undefined
+  const previousMeal = previousKey
+    ? planningRecipes.find((r) => r.id === state.plan[previousKey])
+    : undefined
   const shortDate = (d: Date) =>
     d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   const proposed = balancedWeek(allRecipes, state, days.map(dateKey), rotation)
@@ -98,10 +134,106 @@ export function Week() {
           Suggest lunches
         </button>
       </div>
+      {linked.length > 0 && (
+        <section className="draft-bar">
+          <div>
+            <strong>Suggested week · {linked.length} open days</strong>
+            {linked.map(({ day, recipe, meal }) => (
+              <p key={day}>
+                {shortDate(days[keys.indexOf(day)])} ·{' '}
+                {'leftoverFrom' in meal.options ? 'Leftovers · ' : ''}
+                {recipe.name} · {meal.servings} servings
+              </p>
+            ))}
+          </div>
+          <button
+            className="secondary-button"
+            onClick={() => {
+              update(
+                (s) => linked.reduce((v, e) => stageMeal(v, e.day, e.meal), s),
+                'Draft suggested week',
+              )
+              setLink('')
+            }}
+          >
+            Use as draft
+          </button>
+        </section>
+      )}
+      <div className="draft-bar">
+        <div>
+          <strong>{pending.length ? 'Shared draft' : 'Plan together'}</strong>
+          <p>
+            {pending.length
+              ? 'Your shopping list hasn’t changed.'
+              : 'Review changes before they reach the shopping list.'}
+          </p>
+        </div>
+        {!!pending.length && (
+          <button className="primary-button" onClick={() => setReview(true)}>
+            Review groceries
+          </button>
+        )}
+      </div>
+      <Modal
+        open={review}
+        onOpenChange={setReview}
+        title="Review groceries"
+        description="New totals for this week’s changes, including other approved meals, items already listed and cupboard stock."
+      >
+        <div className="grocery-preview">
+          {pending.map((day) => (
+            <strong key={day}>
+              {shortDate(days[keys.indexOf(day)])} ·{' '}
+              {state.planOptions?.[day]?.leftoverFrom ? 'Leftovers · ' : ''}
+              {allRecipes.find((r) => r.id === state.plan[day])?.name ??
+                'Open day'}
+            </strong>
+          ))}
+          {!changes.length && <p>No grocery changes needed.</p>}
+          {changes.map((item) => (
+            <div key={item.id}>
+              <span>
+                {item.name}
+                <small>{item.note}</small>
+              </span>
+              <b>
+                {item.from ? item.from + ' → ' : '+ '}
+                {item.to ?? 'Remove'}
+              </b>
+            </div>
+          ))}
+        </div>
+        <div className="modal-actions">
+          <button
+            className="text-button"
+            onClick={() => {
+              update((s) => discardWeek(s, keys), 'Discard week draft')
+              setReview(false)
+            }}
+          >
+            Discard draft
+          </button>
+          <button
+            className="primary-button"
+            disabled={!pending.length}
+            onClick={() => {
+              update((s) => applyWeek(s, keys), 'Approve week')
+              setReview(false)
+              notify('Week approved. Shopping list up to date.')
+            }}
+          >
+            {changes.length ? 'Update shopping list' : 'Approve week'}
+          </button>
+        </div>
+      </Modal>
       <div className="week-grid">
         {days.map((day, index) => {
           const key = dateKey(day)
           const recipe = allRecipes.find((r) => r.id === state.plan[key])
+          const extra = Object.keys(state.planOptions ?? {}).some(
+            (d) => state.planOptions?.[d]?.leftoverFrom === key,
+          )
           const isToday = key === dateKey(now)
           const isPast = key < dateKey(now)
           return (
@@ -125,7 +257,9 @@ export function Week() {
                 {isToday ? (
                   <span className="today-pill">Today</span>
                 ) : (
-                  <span className="day-lunch-label">LUNCH</span>
+                  <span className="day-lunch-label">
+                    {saved.draftMeals?.[key] ? 'DRAFT' : 'LUNCH'}
+                  </span>
                 )}
               </div>
               {recipe ? (
@@ -146,10 +280,18 @@ export function Week() {
                     >
                       {recipe.tag}
                     </span>
-                    <h3>{recipe.name}</h3>
+                    <h3>
+                      {isLeftover(state, key, recipe) ? 'Leftovers · ' : ''}
+                      {recipe.name}
+                    </h3>
                     <span className="meal-time">
                       <Clock3 size={14} />
-                      {recipe.minutes} min <span>·</span>{' '}
+                      {isLeftover(state, key, recipe)
+                        ? 'Reheat'
+                        : extra
+                          ? 'Double batch'
+                          : recipe.minutes + ' min'}{' '}
+                      <span>·</span>{' '}
                       {state.servings?.[key] ??
                         state.preferences?.servings ??
                         recipe.servings}{' '}
@@ -191,15 +333,11 @@ export function Week() {
                         value={selectedChoices(state, key, recipe)}
                         disabled={!!state.mealFeedback?.[key]}
                         onChange={(choices) =>
-                          update(
-                            (s) => ({
-                              ...s,
-                              planOptions: {
-                                ...s.planOptions,
-                                [key]: { recipeId: recipe.id, choices },
-                              },
-                            }),
-                            'Change meal options',
+                          editDay(
+                            key,
+                            recipe.id,
+                            state.servings?.[key] ?? portions,
+                            choices,
                           )
                         }
                       />
@@ -220,14 +358,20 @@ export function Week() {
                         state.preferences?.servings ??
                         recipe.servings
                       }
-                      disabled={!!state.mealFeedback?.[key]}
+                      disabled={
+                        !!state.mealFeedback?.[key] ||
+                        isLeftover(state, key, recipe) ||
+                        extra
+                      }
                       revertInvalidOnBlur
                       onValueChange={(value) => {
-                        if (value > 0 && value <= 100)
-                          update((s) => ({
-                            ...s,
-                            servings: { ...s.servings, [key]: value },
-                          }))
+                        if (value >= 1 && value <= 100)
+                          editDay(
+                            key,
+                            recipe.id,
+                            value,
+                            selectedChoices(state, key, recipe),
+                          )
                       }}
                     />
                   </label>
@@ -235,8 +379,9 @@ export function Week() {
                     className="text-button"
                     onClick={() => setFeedbackDay(key)}
                     disabled={
-                      !!state.mealFeedback?.[key] &&
-                      !state.mealFeedback[key].automatic
+                      !!saved.draftMeals?.[key] ||
+                      (!!state.mealFeedback?.[key] &&
+                        !state.mealFeedback[key].automatic)
                     }
                     title={
                       state.mealFeedback?.[key]?.automatic
@@ -257,7 +402,7 @@ export function Week() {
       </div>
       <p className="meal-plan-sync-note">
         <Check size={15} />
-        Missing ingredients go straight to your shopping list.
+        Only approved meals contribute to the shopping list.
       </p>
       <Modal
         open={!!pickDay}
@@ -267,28 +412,59 @@ export function Week() {
         title={`Lunch for ${pickDay?.toLocaleDateString('en-GB', { weekday: 'long' }) ?? 'today'}`}
         description="Something quick, something cozy, something everyone loves."
       >
+        {previousKey &&
+          previousMeal &&
+          previousKey >= dateKey(now) &&
+          portions <= 50 &&
+          !state.mealFeedback?.[previousKey] &&
+          !isLeftover(state, previousKey, previousMeal) &&
+          pickDay && (
+            <button
+              className="secondary-button"
+              onClick={() => {
+                const day = dateKey(pickDay)
+                const options = {
+                  recipeId: previousMeal.id,
+                  choices: selectedChoices(state, previousKey, previousMeal),
+                }
+                update(
+                  (s) =>
+                    stageMeal(
+                      stageMeal(s, previousKey, {
+                        options,
+                        servings: Math.max(
+                          portions * 2,
+                          state.servings?.[previousKey] ?? 0,
+                        ),
+                      }),
+                      day,
+                      {
+                        options: { ...options, leftoverFrom: previousKey },
+                        servings: portions,
+                      },
+                    ),
+                  'Plan leftovers',
+                )
+                setPickDay(null)
+              }}
+            >
+              Use leftovers · {previousMeal.name} (cook extra the day before)
+            </button>
+          )}
         <div className="recipe-picker">
           {pickRecipes.map((recipe) => (
             <button
               key={recipe.id}
               onClick={() => {
                 if (pickDay)
-                  update((s) => ({
-                    ...s,
-                    plan: { ...s.plan, [dateKey(pickDay)]: recipe.id },
-                    planOptions: Object.fromEntries(
-                      Object.entries(s.planOptions ?? {}).filter(
-                        ([day, options]) =>
-                          day !== dateKey(pickDay) &&
-                          options.leftoverFrom !== dateKey(pickDay),
-                      ),
-                    ),
-                    mealFeedback: Object.fromEntries(
-                      Object.entries(s.mealFeedback ?? {}).filter(
-                        ([day]) => day !== dateKey(pickDay),
-                      ),
-                    ),
-                  }))
+                  editDay(
+                    dateKey(pickDay),
+                    recipe.id,
+                    recipe.id === state.plan[dateKey(pickDay)] &&
+                      !isLeftover(state, dateKey(pickDay), recipe)
+                      ? (state.servings?.[dateKey(pickDay)] ?? portions)
+                      : portions,
+                  )
                 setPickDay(null)
               }}
             >
@@ -320,21 +496,7 @@ export function Week() {
           <button
             className="text-button"
             onClick={() => {
-              update((s) => {
-                const plan = { ...s.plan }
-                delete plan[dateKey(pickDay)]
-                return {
-                  ...s,
-                  plan,
-                  planOptions: Object.fromEntries(
-                    Object.entries(s.planOptions ?? {}).filter(
-                      ([day, options]) =>
-                        day !== dateKey(pickDay) &&
-                        options.leftoverFrom !== dateKey(pickDay),
-                    ),
-                  ),
-                }
-              })
+              editDay(dateKey(pickDay), '')
               setPickDay(null)
             }}
           >
@@ -394,32 +556,29 @@ export function Week() {
                 className="primary-button"
                 onClick={() => {
                   update((s) => {
-                    const plan = { ...s.plan },
-                      servings = { ...s.servings },
-                      planOptions = { ...s.planOptions }
+                    const draftMeals = { ...s.draftMeals }
                     proposed.forEach((entry, i) => {
-                      const day = dateKey(days[i])
-                      if (!entry || s.plan[day] || day < dateKey(now)) return
-                      plan[day] = entry.recipe.id
-                      servings[day] = entry.servings
-                      planOptions[day] = {
-                        recipeId: entry.recipe.id,
-                        choices: {},
-                        ...(entry.leftoverFrom
-                          ? { leftoverFrom: entry.leftoverFrom }
-                          : {}),
+                      const day = keys[i]
+                      if (!entry || entry.existing || day < dateKey(now)) return
+                      draftMeals[day] = {
+                        servings: entry.servings,
+                        options: {
+                          recipeId: entry.recipe.id,
+                          choices: {},
+                          ...(entry.leftoverFrom
+                            ? { leftoverFrom: entry.leftoverFrom }
+                            : {}),
+                        },
                       }
                     })
-                    return { ...s, plan, servings, planOptions }
+                    return { ...s, draftMeals }
                   }, 'Fill open lunches')
                   setSuggestOpen(false)
-                  notify(
-                    'Plan saved. Missing ingredients are on your shopping list.',
-                  )
+                  notify('Draft saved. Review groceries when ready.')
                 }}
               >
                 <Check size={17} />
-                Use this plan
+                Use as draft
               </button>
             </div>
           </>

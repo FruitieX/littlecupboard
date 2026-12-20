@@ -687,6 +687,10 @@ export function Assistant() {
             {!!proposal.plan.length && (
               <section>
                 <SectionTitle title="Proposed lunches" />
+                <p>
+                  Save these as drafts. Review groceries in Week before updating
+                  the list.
+                </p>
                 <div className="proposal-list">
                   {proposal.plan.map((meal) => (
                     <label key={meal.day}>

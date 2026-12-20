@@ -1094,6 +1094,7 @@ fn patch(state: &mut Value, change: &Change) -> Result<()> {
     ];
     let maps = [
         "plan",
+        "draftMeals",
         "planOptions",
         "recipeUsage",
         "planCoverage",
@@ -1283,6 +1284,7 @@ pub fn changes(before: &HouseholdState, after: &HouseholdState) -> Result<Vec<Ch
     }
     for collection in [
         "plan",
+        "draftMeals",
         "planOptions",
         "recipeUsage",
         "planCoverage",
@@ -1599,6 +1601,21 @@ pub fn validate(state: &HouseholdState) -> Result<()> {
         if NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err() || !recipe_ids.contains(id) {
             return Err(ApiError::bad("Invalid meal plan entry."));
         }
+    }
+    if state.draft_meals.len() > 1000
+        || state.draft_meals.iter().any(|(day, meal)| {
+            NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err()
+                || !(1.0..=100.0).contains(&meal.servings)
+                || meal.options.choices.len() > 12
+                || meal.options.recipe_id.len() > 256
+                || meal
+                    .options
+                    .leftover_from
+                    .as_ref()
+                    .is_some_and(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err())
+        })
+    {
+        return Err(ApiError::bad("Invalid draft meal."));
     }
     if state.plan_options.len() > 1000 || state.recipe_usage.len() > 4000 {
         return Err(ApiError::bad("Too many meal settings."));

@@ -185,6 +185,11 @@ export function deleteRecipe(state: AppState, id: string): AppState {
     ) as Record<string, T>
   return {
     ...state,
+    draftMeals: Object.fromEntries(
+      Object.entries(state.draftMeals ?? {}).filter(
+        ([, meal]) => meal.options.recipeId !== id,
+      ),
+    ),
     recipeBook: state.recipeBook?.filter((recipe) => recipe.id !== id),
     customRecipes: state.customRecipes.filter((recipe) => recipe.id !== id),
     plan: Object.fromEntries(
