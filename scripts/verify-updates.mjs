@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchBrowser, settle } from './browser.mjs'
@@ -13,13 +21,17 @@ const shell = await readFile(join(staticDirectory, '_shell.html'), 'utf8')
 const worker = await readFile(join(staticDirectory, 'sw.js'), 'utf8')
 const oldAsset = '/assets/old-release-fixture.js'
 async function release(name, includeOld) {
+  // Real releases have reproducible mtimes and equally long shells, so neither
+  // may be used to tell them apart.
+  const shellFile = join(staticDirectory, '_shell.html')
   await writeFile(
-    join(staticDirectory, '_shell.html'),
+    shellFile,
     shell.replace(
       '</head>',
-      `<meta name="test-release" content="${name}"></head>`,
+      `<meta name="test-release" content="${name}"><!--${' '.repeat(10 - name.length)}--></head>`,
     ),
   )
+  await utimes(shellFile, 1, 1)
   let next = worker.replace(
     /const CACHE='[^']+'/,
     `const CACHE='littlecupboard-shell-fixture-${name}'`,
@@ -227,6 +239,27 @@ try {
     'second',
   )
   assert.deepEqual(errors, [])
+
+  // Request routing above disables the browser's HTTP cache, so revalidation of
+  // a cached shell needs a context without any routes.
+  const plain = await browser.newContext()
+  const visit = async () => {
+    const tab = await plain.newPage()
+    await tab.goto(origin)
+    const name = await tab
+      .locator('meta[name="test-release"]')
+      .getAttribute('content')
+    await tab.close()
+    return name
+  }
+  assert.equal(await visit(), 'second')
+  await release('third', false)
+  assert.equal(
+    await visit(),
+    'third',
+    'A cached shell must not outlive a release',
+  )
+  await plain.close()
   console.log(
     'Real service-worker update, explicit reload, other-tab drafts/lazy assets, durable offline shopping, private-cache exclusion and new offline shell passed.',
   )

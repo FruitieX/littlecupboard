@@ -199,21 +199,37 @@ async fn static_cache(mut request: Request, next: Next) -> Response {
     let api = path.starts_with("/api/");
     let immutable = path.starts_with("/assets/");
     let worker = path == "/sw.js";
-    if !api && !immutable {
-        // Nix gives files reproducible mtimes, which cannot identify a new release.
-        request.headers_mut().remove("if-modified-since");
+    if !api {
+        // Nix gives files reproducible mtimes, and ServeDir derives ETags from mtime
+        // and size, so neither can identify a new release: a 304 here would pin
+        // clients to a shell whose assets are gone.
+        for name in [
+            "if-modified-since",
+            "if-none-match",
+            "if-unmodified-since",
+            "if-match",
+            "if-range",
+        ] {
+            request.headers_mut().remove(name);
+        }
     }
     let mut response = next.run(request).await;
     if !api {
-        let policy = if worker {
-            "no-store"
-        } else if immutable
-            && response.status().is_success()
+        response.headers_mut().remove("etag");
+        response.headers_mut().remove("last-modified");
+        // The shell fallback is for page routes. HTML in place of a missing
+        // script would leave a blank page instead of a visible failure.
+        if immutable
             && response
                 .headers()
                 .get("content-type")
-                .is_some_and(|value| !value.as_bytes().starts_with(b"text/html"))
+                .is_some_and(|value| value.as_bytes().starts_with(b"text/html"))
         {
+            response = StatusCode::NOT_FOUND.into_response();
+        }
+        let policy = if worker {
+            "no-store"
+        } else if immutable && response.status().is_success() {
             "public, max-age=31536000, immutable"
         } else {
             "no-cache"

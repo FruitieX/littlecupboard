@@ -39,9 +39,15 @@ async fn static_shell_updates_with_reproducible_mtimes_and_private_apis_stay_unc
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
-    let modified = response.headers()[header::LAST_MODIFIED].clone();
+    assert!(!response.headers().contains_key(header::ETAG));
+    assert!(!response.headers().contains_key(header::LAST_MODIFIED));
     let file = directory.path().join("_shell.html");
+    // Same size and mtime as the first release, as in real Nix builds.
     std::fs::write(&file, "<html>Newer release</html>").unwrap();
+    assert_eq!(
+        "<html>Newer release</html>".len(),
+        "<html>First release</html>".len()
+    );
     std::fs::File::open(&file)
         .unwrap()
         .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
@@ -51,7 +57,8 @@ async fn static_shell_updates_with_reproducible_mtimes_and_private_apis_stay_unc
         .oneshot(
             Request::builder()
                 .uri("/settings/items")
-                .header(header::IF_MODIFIED_SINCE, modified)
+                .header(header::IF_MODIFIED_SINCE, "Thu, 01 Jan 1970 00:00:01 GMT")
+                .header(header::IF_NONE_MATCH, "\"1.00000000-1a\"")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -88,9 +95,12 @@ async fn static_shell_updates_with_reproducible_mtimes_and_private_apis_stay_unc
             expected,
             "{path}"
         );
-        if path == "/api/state" {
-            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        }
+        let status = match path {
+            "/api/state" => StatusCode::UNAUTHORIZED,
+            "/assets/missing.js" => StatusCode::NOT_FOUND,
+            _ => StatusCode::OK,
+        };
+        assert_eq!(response.status(), status, "{path}");
     }
 }
 
